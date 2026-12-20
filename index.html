@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart TENS · live monitor</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0a0e13; --surface:#10151c; --surface-2:#151c25; --line:#1f2a36; --line-2:#2a3746;
+  --text:#e6edf3; --text-2:#9aa8b6; --text-3:#6b7a8a;
+  --normal:#10a99a; --elevated:#d4820a; --motion:#9a78f0; --fault:#e5484d; --calib:#2f9fdc; --idle:#7d8a99;
+  --signal:#dbe4ee;
+  --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 ui-sans-serif,system-ui,"Segoe UI",Roboto,Arial,sans-serif}
+body{background-image:linear-gradient(var(--bg) 0 0),radial-gradient(circle at 1px 1px,#16202b 1px,transparent 0);background-size:100% 100%,22px 22px;background-blend-mode:normal}
+body::before{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(900px 420px at 18% -8%,color-mix(in srgb,var(--st) 16%,transparent),transparent 70%);transition:background .6s}
+.num{font-variant-numeric:tabular-nums}
+.wrap{max-width:1360px;margin:0 auto;padding:18px 20px 32px;position:relative}
+
+/* top bar */
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.brand{display:flex;align-items:center;gap:11px;margin-right:auto}
+.mark{width:34px;height:34px;border-radius:10px;background:var(--surface-2);border:1px solid var(--line-2);display:grid;place-items:center}
+.brand h1{font-size:16px;margin:0;letter-spacing:.2px}
+.brand p{margin:0;color:var(--text-3);font-size:12px}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 11px;border-radius:999px;background:var(--surface);border:1px solid var(--line);color:var(--text-2);font-size:12.5px;white-space:nowrap}
+.chip b{color:var(--text);font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--idle)}
+.dot.live{background:var(--normal);box-shadow:0 0 0 0 var(--normal);animation:ping 1.6s infinite}
+@keyframes ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--normal) 60%,transparent)}100%{box-shadow:0 0 0 8px transparent}}
+.btn-ghost{background:var(--surface);border:1px solid var(--line-2);color:var(--text);border-radius:999px;padding:6px 12px;font:inherit;font-size:12.5px;cursor:pointer}
+.btn-ghost:hover{border-color:var(--text-3)}
+.demo{display:none;margin:-4px 0 14px;padding:9px 14px;border-radius:10px;border:1px dashed color-mix(in srgb,var(--elevated) 70%,transparent);color:#f0c27a;background:color-mix(in srgb,var(--elevated) 8%,transparent);font-size:13px}
+.demo.on{display:block}
+
+/* grid */
+.grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:16px 18px;min-width:0}
+.c5{grid-column:span 5}.c4{grid-column:span 4}.c3{grid-column:span 3}.c8{grid-column:span 8}.c12{grid-column:span 12}
+@media(max-width:1100px){.c5,.c3{grid-column:span 6}.c4{grid-column:span 12}.c8{grid-column:span 12}}
+@media(max-width:720px){.c5,.c4,.c3,.c8{grid-column:span 12}.wrap{padding:12px}}
+.label{font-size:11.5px;letter-spacing:.9px;text-transform:uppercase;color:var(--text-3);margin:0 0 10px;display:flex;align-items:center;gap:8px}
+.label .r{margin-left:auto;text-transform:none;letter-spacing:0}
+
+/* state */
+.state{position:relative;overflow:hidden}
+.state::after{content:"";position:absolute;right:-60px;top:-60px;width:220px;height:220px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--st) 30%,transparent),transparent 70%);transition:background .6s}
+.st-row{display:flex;align-items:center;gap:14px}
+.orb{width:18px;height:18px;border-radius:50%;background:var(--st);box-shadow:0 0 0 6px color-mix(in srgb,var(--st) 22%,transparent),0 0 24px var(--st);flex:none;transition:background .4s}
+.st-name{font-size:44px;font-weight:700;letter-spacing:-.5px;line-height:1.05}
+.why{color:var(--text-2);margin:12px 0 16px;min-height:42px;font-size:14.5px;max-width:52ch}
+.rail{display:flex;gap:6px;flex-wrap:wrap}
+.rail span{font-size:11.5px;padding:4px 9px;border-radius:7px;border:1px solid var(--line-2);color:var(--text-3)}
+.rail span.on{color:var(--text);border-color:var(--c);background:color-mix(in srgb,var(--c) 18%,transparent)}
+.calbar{height:5px;border-radius:3px;background:var(--line);margin-top:14px;overflow:hidden;display:none}
+.calbar i{display:block;height:100%;background:var(--calib);border-radius:3px;transition:width .3s}
+
+/* gauge */
+.gauge{display:grid;place-items:center;position:relative}
+.gauge svg{width:100%;max-width:210px;height:auto}
+.g-val{position:absolute;top:38%;text-align:center;transform:translateY(-10%)}
+.g-val b{font-size:40px;font-weight:700;display:block;line-height:1}
+.g-val small{color:var(--text-3);font-size:12px}
+.kv{display:flex;justify-content:space-between;color:var(--text-2);font-size:13px;padding:7px 0;border-top:1px solid var(--line)}
+.kv b{color:var(--text);font-weight:600}
+
+/* controls */
+.ctl{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ctl button{font:inherit;font-weight:650;font-size:15px;border-radius:12px;padding:15px 10px;cursor:pointer;border:1px solid var(--line-2);background:var(--surface-2);color:var(--text);display:flex;align-items:center;justify-content:center;gap:9px;transition:transform .08s,border-color .2s,background .2s}
+.ctl button:active{transform:scale(.97)}
+.ctl button:disabled{opacity:.4;cursor:not-allowed}
+.b-start{border-color:color-mix(in srgb,var(--normal) 60%,transparent)!important;background:color-mix(in srgb,var(--normal) 16%,var(--surface-2))!important}
+.b-stop{border-color:color-mix(in srgb,var(--fault) 70%,transparent)!important;background:color-mix(in srgb,var(--fault) 18%,var(--surface-2))!important}
+.b-mode{grid-column:span 2}
+.note{color:var(--text-3);font-size:12.5px;margin:12px 0 0;display:flex;gap:8px}
+.note svg{flex:none;margin-top:2px}
+
+/* vitals */
+.vital .big{display:flex;align-items:baseline;gap:8px}
+.vital .big b{font-size:38px;font-weight:700;line-height:1}
+.vital .big small{color:var(--text-3)}
+.vital .sub{color:var(--text-2);font-size:12.5px;margin:8px 0 12px}
+.margin{position:relative;height:8px;border-radius:4px;background:var(--line);margin:8px 0 6px}
+.margin i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--text-3);transition:width .3s,background .3s}
+.margin .lim{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--text-2);left:50%}
+.mrow{display:flex;justify-content:space-between;font-size:12px;color:var(--text-3)}
+.mrow b{color:var(--text);font-weight:600}
+.heart{display:inline-block;color:var(--fault);transform-origin:center;animation:beat 1s infinite}
+.heart.off{animation:none;color:var(--text-3)}
+@keyframes beat{0%,100%{transform:scale(1)}12%{transform:scale(1.25)}24%{transform:scale(1)}36%{transform:scale(1.12)}}
+
+/* charts */
+.charts .row{display:flex;align-items:center;gap:10px;margin:2px 0 4px}
+.charts h3{font-size:12.5px;font-weight:600;margin:0;color:var(--text-2)}
+.legend{display:flex;gap:12px;color:var(--text-3);font-size:11.5px;margin-left:auto;flex-wrap:wrap}
+.legend i{display:inline-block;width:16px;height:0;border-top:2px solid var(--signal);vertical-align:middle;margin-right:5px}
+.legend i.o{border-top:2px dashed var(--text-3)}.legend i.a{border-top:2px dotted var(--text-2)}.legend i.l{border-top:1.5px dashed var(--elevated)}
+canvas{width:100%;display:block;height:104px;margin-bottom:10px;cursor:crosshair}
+canvas.tall{height:140px}
+.seg{display:inline-flex;border:1px solid var(--line-2);border-radius:999px;overflow:hidden}
+.seg button{background:none;border:0;color:var(--text-3);font:inherit;font-size:12px;padding:4px 10px;cursor:pointer}
+.seg button.on{background:var(--surface-2);color:var(--text)}
+.readout{font-size:12.5px;color:var(--text-2);min-height:20px;margin-bottom:8px}
+.readout b{color:var(--text)}
+.statekey{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--text-3)}
+.statekey span::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;background:var(--c);margin-right:5px;vertical-align:-1px}
+
+/* side */
+.side{display:flex;flex-direction:column;gap:14px}
+.health div{display:flex;align-items:center;gap:9px;padding:7px 0;border-top:1px solid var(--line);font-size:13px}
+.health div:first-of-type{border-top:0}
+.health .v{margin-left:auto;color:var(--text-2)}
+.ok,.bad,.warn{font-size:11px;font-weight:700;padding:2px 7px;border-radius:6px}
+.ok{color:#7ee0d4;background:color-mix(in srgb,var(--normal) 18%,transparent)}
+.bad{color:#ff9a9d;background:color-mix(in srgb,var(--fault) 20%,transparent)}
+.warn{color:#f0c27a;background:color-mix(in srgb,var(--elevated) 18%,transparent)}
+.stack{display:flex;gap:2px;height:12px;border-radius:4px;overflow:hidden;margin:6px 0 10px;background:var(--line)}
+.stack i{background:var(--c);min-width:0;transition:flex-grow .4s}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats div{background:var(--surface-2);border-radius:10px;padding:9px 10px}
+.stats b{display:block;font-size:20px}
+.stats small{color:var(--text-3);font-size:11.5px}
+.log{list-style:none;margin:0;padding:0;max-height:260px;overflow:auto}
+.log li{display:grid;grid-template-columns:62px 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
+.log li:first-child{border-top:0}
+.log time{color:var(--text-3)}
+.log .to{font-weight:600}
+.log .to::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--c);margin-right:6px}
+.log p{margin:2px 0 0;color:var(--text-3)}
+.empty{color:var(--text-3);font-size:12.5px}
+table.raw{width:100%;border-collapse:collapse;font-size:12px}
+table.raw td,table.raw th{padding:4px 6px;border-bottom:1px solid var(--line);text-align:right}
+table.raw th{color:var(--text-3);font-weight:500}
+details summary{cursor:pointer;color:var(--text-3);font-size:12.5px}
+footer{color:var(--text-3);font-size:12px;margin-top:18px;text-align:center}
+:focus-visible{outline:2px solid var(--calib);outline-offset:2px}
+
+/* ===== plum theme (overrides) ===== */
+:root{--bg:#070506;--surface:#120d10;--surface-2:#1c1419;--line:#261c22;--line-2:#3a2b34;--text:#f4ecf1;--text-2:#b9a7b2;--text-3:#7d6b76;
+  --accent:#d9a3c6;--accent-2:#8a5476;--signal:#f1dbe8;--radius:20px}
+body{background:radial-gradient(1200px 700px at 70% -10%,#3b2231 0,transparent 60%),radial-gradient(900px 600px at -10% 110%,#2a1624 0,transparent 60%),var(--bg);background-attachment:fixed}
+body::before{background:radial-gradient(700px 380px at 30% 0,color-mix(in srgb,var(--st) 10%,transparent),transparent 70%)}
+.app{display:grid;grid-template-columns:220px 1fr;gap:18px;max-width:1500px;margin:0 auto;padding:18px}
+aside{position:sticky;top:18px;height:calc(100vh - 36px);border-radius:22px;background:linear-gradient(180deg,#141014,#0b080a);border:1px solid var(--line);padding:20px 14px;display:flex;flex-direction:column;gap:4px}
+aside .logo{display:flex;align-items:center;gap:10px;font-weight:650;font-size:15px;padding:0 8px 18px}
+aside a{display:flex;align-items:center;gap:11px;padding:10px 12px;border-radius:12px;color:var(--text-2);text-decoration:none;font-size:13.5px}
+aside a:hover{color:var(--text);background:var(--surface-2)}
+aside a.on{color:var(--text);background:linear-gradient(90deg,var(--accent-2),#3a2433 85%);box-shadow:inset 0 1px 0 #ffffff1a}
+aside .grow{flex:1}
+aside .ap{font-size:12px;color:var(--text-3);padding:12px;border-radius:14px;background:var(--surface-2);border:1px solid var(--line)}
+aside .ap b{color:var(--accent);display:block;font-size:13px}
+.wrap{max-width:none;padding:4px 0 24px;margin:0}
+@media(max-width:900px){.app{grid-template-columns:1fr;padding:10px}aside{display:none}}
+.brand h1{font-size:24px;font-weight:600;letter-spacing:-.2px}
+.brand h1 em{font-style:normal;background:linear-gradient(90deg,var(--accent),#b77aa0);-webkit-background-clip:text;background-clip:text;color:transparent}
+.brand p{font-size:12.5px}
+.mark{display:none}
+.chip,.btn-ghost{background:#0d090b;border:1px solid var(--line-2);border-radius:999px}
+.btn-ghost{background:linear-gradient(180deg,#3a2433,#22151e);border-color:#5a3d4f}
+.card{background:linear-gradient(160deg,#17111499 0%,#0c090b 100%),#0c090b;border:1px solid var(--line);border-radius:var(--radius);box-shadow:inset 0 1px 0 #ffffff0d,0 18px 40px -24px #000}
+.state{background:radial-gradient(420px 160px at 50% 120%,color-mix(in srgb,var(--accent) 22%,transparent),transparent 70%),linear-gradient(160deg,#171114,#0c090b)}
+.state::after{opacity:.55}
+.st-name{font-weight:600}
+.rail span{border-radius:999px;padding:4px 11px}
+.seg{gap:6px;border:0}
+.seg button{border:1px solid var(--line-2);border-radius:999px;padding:4px 12px}
+.seg button.on{background:linear-gradient(180deg,#8a5476,#5a3550);border-color:#a46c8f;color:#fff}
+.ctl button{border-radius:999px}
+.b-mode{background:#0d090b!important}
+.stats div{border-radius:14px;border:1px solid var(--line);background:#0d090b}
+.margin{background:#2a1f25}
+.demo{border-radius:14px}
+details summary{color:var(--accent)}
+</style>
+</head>
+<body style="--st:var(--idle)">
+<div class="app">
+<aside aria-label="Sections">
+  <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/></svg>Smart TENS</div>
+  <a href="#sec-state" class="on">◉&nbsp; Dashboard</a>
+  <a href="#sec-signals">〰&nbsp; Live signals</a>
+  <a href="#sec-session">◔&nbsp; Session</a>
+  <a href="#sec-health">✚&nbsp; System health</a>
+  <a href="#sec-log">☰&nbsp; Event log</a>
+  <div class="grow"></div>
+  <div class="ap">Wi-Fi <b>SmartTENS-G08</b>open 192.168.4.1</div>
+</aside>
+<div class="wrap">
+<header>
+  <div class="brand">
+    <div class="mark" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--st)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h4l2.5-6 4 12 3-9 2 3H22"/></svg></div>
+    <div><h1>Smart TENS <em>Monitor</em></h1><p>Bio-adaptive stimulation controller · SRP Group 08 · dummy load</p></div>
+  </div>
+  <span class="chip">Mode <b id="mode">–</b></span>
+  <span class="chip"><span class="dot" id="linkdot"></span><span id="link">Connecting…</span></span>
+  <span class="chip">Uptime <b class="num" id="up">–</b></span>
+  <button class="btn-ghost" id="csv" title="Download every sample of this session">⤓ Export CSV</button>
+</header>
+<div class="demo" id="demo">Demo data: the board is not connected, so this page is playing a scripted session. Join the <b>SmartTENS-G08</b> Wi-Fi and open <b>192.168.4.1</b> for live data.</div>
+
+<div class="grid">
+  <section class="card c5 state" id="sec-state" aria-live="polite">
+    <p class="label">Controller state</p>
+    <div class="st-row"><div class="orb"></div><div class="st-name" id="st">–</div></div>
+    <p class="why" id="why">Waiting for the board…</p>
+    <div class="rail" id="rail"></div>
+    <div class="calbar" id="calbar"><i id="calfill"></i></div>
+  </section>
+
+  <section class="card c3">
+    <p class="label">Stimulation output</p>
+    <div class="gauge">
+      <svg viewBox="0 0 180 150" aria-hidden="true">
+        <circle cx="90" cy="88" r="66" fill="none" stroke="var(--line)" stroke-width="12" stroke-linecap="round" stroke-dasharray="311 415" transform="rotate(135 90 88)"/>
+        <circle id="arc" cx="90" cy="88" r="66" fill="none" stroke="var(--st)" stroke-width="12" stroke-linecap="round" stroke-dasharray="0 415" transform="rotate(135 90 88)" style="transition:stroke-dasharray .4s,stroke .4s"/>
+        <line id="knobmark" x1="90" y1="8" x2="90" y2="26" stroke="var(--text)" stroke-width="3" stroke-linecap="round" transform="rotate(-135 90 88)" style="transition:transform .4s"/>
+      </svg>
+      <div class="g-val"><b class="num" id="lvl">0%</b><small>knob <span class="num" id="set">–</span></small></div>
+    </div>
+    <div class="kv"><span>Pad current sense</span><b class="num" id="mv">– mV</b></div>
+    <div class="kv"><span>Pads</span><span id="pad">–</span></div>
+  </section>
+
+  <section class="card c4">
+    <p class="label">Controls</p>
+    <div class="ctl">
+      <button class="b-start" id="bStart"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v16l13-8z"/></svg>START</button>
+      <button class="b-stop" id="bStop"><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>STOP</button>
+      <button class="b-mode" id="bMode">Switch to <span id="nextmode">SIM</span> mode</button>
+    </div>
+    <p class="note"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6z"/></svg><span>The controller can only <b>lower</b> the output by itself. Only START raises it, to the knob level.</span></p>
+    <p class="note" id="modehint" style="margin-top:6px">MODE works only when idle or stopped.</p>
+  </section>
+
+  <section class="card c4 vital">
+    <p class="label"><span class="heart off" id="heart">♥</span>Heart rate · PPG<span class="r" id="hrsrc"></span></p>
+    <div class="big"><b class="num" id="hr">–</b><small>bpm</small></div>
+    <div class="sub num" id="hrb">baseline –</div>
+    <div class="margin"><i id="hrm"></i><span class="lim"></span></div>
+    <div class="mrow"><span>Δ from baseline <b class="num" id="hrd">–</b></span><span>limit <b class="num" id="hrl">–</b></span></div>
+  </section>
+  <section class="card c4 vital">
+    <p class="label">💧 Skin conductance · GSR<span class="r" id="gsrsrc"></span></p>
+    <div class="big"><b class="num" id="gsr">–</b><small>ADC</small></div>
+    <div class="sub num" id="gsrb">baseline –</div>
+    <div class="margin"><i id="gsrm"></i><span class="lim"></span></div>
+    <div class="mrow"><span>Δ from baseline <b class="num" id="gsrd">–</b></span><span>limit <b class="num" id="gsrl">–</b></span></div>
+  </section>
+  <section class="card c4 vital">
+    <p class="label">〰 Movement · MPU6050</p>
+    <div class="big"><b class="num" id="mot">–</b><small id="motw">score</small></div>
+    <div class="sub">Above the limit, readings are ignored and the output is held.</div>
+    <div class="margin"><i id="motm"></i><span class="lim"></span></div>
+    <div class="mrow"><span>now <b id="motstate">–</b></span><span>limit <b class="num" id="motl">–</b></span></div>
+  </section>
+
+  <section class="card c8 charts" id="sec-signals">
+    <div class="row"><p class="label" style="margin:0">Live signals</p>
+      <div class="seg" style="margin-left:auto" role="group" aria-label="Time window">
+        <button data-w="30">30 s</button><button data-w="60" class="on">60 s</button><button data-w="180">3 min</button>
+      </div>
+    </div>
+    <div class="readout num" id="readout">Hover a chart to read exact values.</div>
+    <div class="row"><h3>Output % (coloured by state)</h3><div class="statekey" id="statekey"></div></div>
+    <canvas id="cOut" class="tall"></canvas>
+    <div class="row"><h3>Heart rate (bpm)</h3><div class="legend"><span><i></i>measured</span><span><i class="o"></i>original baseline</span><span><i class="a"></i>adaptive baseline</span><span><i class="l"></i>limit</span></div></div>
+    <canvas id="cHr"></canvas>
+    <div class="row"><h3>Skin conductance (ADC)</h3><div class="legend"><span><i></i>measured</span><span><i class="o"></i>original</span><span><i class="a"></i>adaptive</span><span><i class="l"></i>limit</span></div></div>
+    <canvas id="cGsr"></canvas>
+    <div class="row"><h3>Movement score</h3><div class="legend"><span><i></i>score</span><span><i class="l"></i>limit</span></div></div>
+    <canvas id="cMot" style="height:70px"></canvas>
+    <details><summary>Table view (last 10 samples)</summary><table class="raw num" id="raw"></table></details>
+  </section>
+
+  <div class="c4 side">
+    <section class="card" id="sec-session">
+      <p class="label">Session</p>
+      <div class="stack" id="stack"></div>
+      <div class="statekey" id="stackkey" style="margin-bottom:12px"></div>
+      <div class="stats">
+        <div><b class="num" id="nStep">0</b><small>auto step-downs</small></div>
+        <div><b class="num" id="nFault">0</b><small>faults caught</small></div>
+        <div><b class="num" id="peak">–</b><small>peak HR</small></div>
+      </div>
+    </section>
+    <section class="card health" id="sec-health">
+      <p class="label">System health</p>
+      <div>OLED display<span class="v" id="hOled"></span></div>
+      <div>MAX30102 · finger<span class="v" id="hPpg"></span></div>
+      <div>MPU6050<span class="v" id="hMpu"></span></div>
+      <div>GSR sensor<span class="v" id="hGsr"></span></div>
+      <div>Link latency<span class="v num" id="hLat">–</span></div>
+    </section>
+    <section class="card" id="sec-log">
+      <p class="label">Event log<span class="r" id="nEv"></span></p>
+      <ul class="log" id="log"><li class="empty">State changes will appear here.</li></ul>
+    </section>
+  </div>
+</div>
+<footer>Bench prototype on an electrical dummy load (LED) · not connected to a person · ESP32 serves this page over its own Wi-Fi.</footer>
+</div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const COL={IDLE:'--idle',CALIB:'--calib',NORMAL:'--normal',ELEVATED:'--elevated',MOTION:'--motion','SENS ERR':'--fault','PAD FAULT':'--fault',STOPPED:'--idle'};
+const NAME={IDLE:'Idle',CALIB:'Calibrating',NORMAL:'Normal',ELEVATED:'Elevated',MOTION:'Motion','SENS ERR':'Sensor error','PAD FAULT':'Pad fault',STOPPED:'Stopped'};
+const RAIL=['CALIB','NORMAL','ELEVATED','MOTION','SENS ERR','PAD FAULT'];
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const colOf=s=>css(COL[s]||'--idle');
+const hist=[], session=[], events=[], tIn={};
+let win=60, hoverT=null, last=null, demo=false, fails=0, nStep=0, nFault=0, peak=0, prevLvl=null;
+
+$('rail').innerHTML=RAIL.map(s=>`<span data-s="${s}" style="--c:var(${COL[s]})">${NAME[s]}</span>`).join('');
+const KEYS=['NORMAL','ELEVATED','MOTION','CALIB','PAD FAULT','IDLE'];
+$('statekey').innerHTML=KEYS.map(s=>`<span style="--c:var(${COL[s]})">${s==='PAD FAULT'?'Fault':NAME[s]}</span>`).join('');
+
+const sg=v=>(v>=0?'+':'')+v;
+function why(d){
+  const g=Math.round(d.gD*100), h=Math.round(d.hD);
+  switch(d.st){
+    case 'IDLE': return 'Waiting. Set the intensity knob, then press START to calibrate.';
+    case 'CALIB': return `Learning your personal baseline. Keep still: ${d.cal} s left.`;
+    case 'NORMAL': return `Within your comfort band: GSR ${sg(g)}% and HR ${sg(h)} bpm from baseline.`+(d.lvl<d.set-1?' Output stays reduced until you press START.':'');
+    case 'ELEVATED':{const p=[];
+      if(d.gD>d.gT)p.push(`GSR ${sg(g)}% (limit +${Math.round(d.gT*100)}%)`);
+      if(d.hD>d.hT)p.push(`HR ${sg(h)} bpm (limit +${d.hT})`);
+      return (p.length?'Discomfort signs: '+p.join(' and ')+'. ':'Waiting for readings to settle below 60% of the limits. ')+`Output steps down ${d.step}% every 2 s.`;}
+    case 'MOTION': return `Movement detected (score ${d.mot.toFixed(2)}, limit ${d.mT}). Readings ignored, output held steady.`;
+    case 'SENS ERR': return (d.ir<50000&&!d.sim?'No finger on the heart-rate sensor':!d.hrv?'Heart rate not locked yet':'GSR reading out of range')+'. Output paused until the signal is good.';
+    case 'PAD FAULT': return `No current through the pads (sense ${Math.round(d.mv)} mV). Output latched off: fix the pads, then press START.`;
+    case 'STOPPED': return 'Stopped by the user. Press START to resume.';
+  } return '';
+}
+const fmtT=s=>{s=Math.floor(s);const m=Math.floor(s/60);return m>=60?`${Math.floor(m/60)}h ${m%60}m`:`${m}:${String(s%60).padStart(2,'0')}`};
+const pct=(v,max)=>Math.max(0,Math.min(100,v/max*100));
+const badge=(cls,t)=>`<span class="${cls}">${t}</span>`;
+
+function render(d){
+  const c=colOf(d.st);
+  document.body.style.setProperty('--st',c);
+  $('st').textContent=NAME[d.st]||d.st; $('why').textContent=why(d);
+  document.querySelectorAll('#rail span').forEach(e=>e.classList.toggle('on',e.dataset.s===d.st));
+  $('calbar').style.display=d.st==='CALIB'?'block':'none';
+  $('calfill').style.width=pct(20-d.cal,20)+'%';
+  $('mode').textContent=d.sim?'SIM':'LIVE'; $('nextmode').textContent=d.sim?'LIVE':'SIM';
+  const canMode=d.st==='IDLE'||d.st==='STOPPED'; $('bMode').disabled=!canMode;
+  $('modehint').style.visibility=canMode?'hidden':'visible';
+  $('up').textContent=fmtT(d.ms/1000);
+  // gauge
+  $('lvl').textContent=Math.round(d.lvl)+'%'; $('set').textContent=Math.round(d.set)+'%';
+  $('arc').setAttribute('stroke-dasharray',`${311*d.lvl/100} 415`); $('arc').style.opacity=d.lvl>0.5?1:0;
+  $('knobmark').setAttribute('transform',`rotate(${-135+270*d.set/100} 90 88)`);
+  $('mv').textContent=Math.round(d.mv)+' mV';
+  $('pad').innerHTML=d.st==='PAD FAULT'?badge('bad','DISCONNECTED'):d.lvl<15?badge('warn','not checked <15%'):badge('ok','CONNECTED');
+  // vitals
+  const cal=d.st!=='IDLE'&&d.st!=='CALIB';
+  $('hr').textContent=d.hrv?Math.round(d.hr):'–';
+  const h=$('heart'); h.classList.toggle('off',!d.hrv); if(d.hrv)h.style.animationDuration=(60/d.hr).toFixed(2)+'s';
+  $('hrsrc').textContent=d.sim?'simulated (pot 2)':'live sensor';
+  $('hrb').textContent=cal?`baseline: original ${d.hO.toFixed(0)} · adaptive ${d.hA.toFixed(0)}`:'baseline set during calibration';
+  bar('hrm',cal?d.hD:0,d.hT); $('hrd').textContent=cal?sg(Math.round(d.hD))+' bpm':'–'; $('hrl').textContent='+'+d.hT+' bpm';
+  $('gsr').textContent=Math.round(d.gsr);
+  $('gsrsrc').textContent=d.sim||!d.gsrHw?'simulated (pot 1)':'live sensor';
+  $('gsrb').textContent=cal?`baseline: original ${d.gO.toFixed(0)} · adaptive ${d.gA.toFixed(0)}`:'baseline set during calibration';
+  bar('gsrm',cal?d.gD:0,d.gT); $('gsrd').textContent=cal?sg(Math.round(d.gD*100))+'%':'–'; $('gsrl').textContent='+'+Math.round(d.gT*100)+'%';
+  $('mot').textContent=d.mot.toFixed(2); bar('motm',d.mot,d.mT); $('motl').textContent=d.mT;
+  $('motstate').textContent=d.mot>d.mT?'moving':'still';
+  // health
+  $('hOled').innerHTML=d.oled?badge('ok','OK'):badge('bad','MISSING');
+  $('hMpu').innerHTML=d.mpu?badge('ok','OK'):badge('bad','MISSING');
+  $('hPpg').innerHTML=!d.ppg?badge('bad','MISSING'):d.ir>50000?badge('ok',`finger · IR ${Math.round(d.ir/1000)}k`):badge('warn',`no finger · IR ${Math.round(d.ir/1000)}k`);
+  $('hGsr').innerHTML=d.gsrHw?badge('ok','CONNECTED'):badge('warn','pot stands in');
+  // session
+  $('nStep').textContent=nStep; $('nFault').textContent=nFault; $('peak').textContent=peak?Math.round(peak):'–';
+  const tot=Object.values(tIn).reduce((a,b)=>a+b,0)||1, order=['NORMAL','ELEVATED','MOTION','CALIB','SENS ERR','PAD FAULT','IDLE','STOPPED'].filter(s=>tIn[s]);
+  $('stack').innerHTML=order.map(s=>`<i style="--c:var(${COL[s]});flex-grow:${tIn[s]}" title="${NAME[s]} ${fmtT(tIn[s])}"></i>`).join('');
+  $('stackkey').innerHTML=order.map(s=>`<span style="--c:var(${COL[s]})">${NAME[s]} ${Math.round(tIn[s]/tot*100)}%</span>`).join('');
+  const rows=hist.slice(-10).reverse();
+  $('raw').innerHTML='<tr><th>t (s)</th><th>state</th><th>out %</th><th>HR</th><th>GSR</th><th>motion</th></tr>'+rows.map(r=>`<tr><td>${r.t.toFixed(1)}</td><td>${r.st}</td><td>${Math.round(r.lvl)}</td><td>${r.hrv?r.hr.toFixed(0):'–'}</td><td>${Math.round(r.gsr)}</td><td>${r.mot.toFixed(2)}</td></tr>`).join('');
+}
+function bar(id,v,lim){ // the limit sits at the middle of the bar, so the bar spans 0..2x limit
+  const e=$(id); e.style.width=pct(v,2*lim)+'%'; e.style.background=v>lim?css('--elevated'):css('--text-3');
+}
+
+function addEvent(from,to,d){
+  events.unshift({time:new Date(),from,to,why:why(d)});
+  if(events.length>60)events.pop();
+  $('nEv').textContent=events.length+' changes';
+  $('log').innerHTML=events.map(e=>`<li><time class="num">${e.time.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time><div><span class="to" style="--c:var(${COL[e.to]})">${e.from?NAME[e.from]+' → ':'Session start · '}${NAME[e.to]}</span><p>${e.why}</p></div></li>`).join('');
+}
+
+function ingest(d,lat){
+  d.t=d.ms/1000;
+  if(last&&d.ms<last.ms){hist.length=0;} // board was reset
+  if(last){const dt=Math.min(1,d.t-last.t); if(dt>0)tIn[last.st]=(tIn[last.st]||0)+dt;}
+  if(!last||last.st!==d.st){ if(last)addEvent(last.st,d.st,d); else addEvent(null,d.st,d); if(d.st==='PAD FAULT'||d.st==='SENS ERR')nFault++; }
+  if(d.st==='ELEVATED'&&prevLvl!==null&&d.lvl<prevLvl-0.5)nStep++;
+  prevLvl=d.lvl;
+  if(d.hrv)peak=Math.max(peak,d.hr);
+  hist.push(d); while(hist.length&&hist[0].t<d.t-200)hist.shift();
+  session.push(d); if(session.length>40000)session.shift();
+  last=d;
+  $('hLat').textContent=lat==null?'demo':lat+' ms';
+  render(d); drawAll();
+}
+
+/* ---------- charts (canvas, one y-axis each) ---------- */
+function prep(cv){
+  const r=cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  if(cv.width!==Math.round(r.width*dpr)||cv.height!==Math.round(r.height*dpr)){cv.width=Math.round(r.width*dpr);cv.height=Math.round(r.height*dpr);}
+  const g=cv.getContext('2d'); g.setTransform(dpr,0,0,dpr,0,0); g.clearRect(0,0,r.width,r.height);
+  return {g,W:r.width,H:r.height};
+}
+function chart(cv,o){
+  const {g,W,H}=prep(cv); if(!hist.length)return;
+  const L=40,R=52,T=8,B=16, tEnd=hist[hist.length-1].t, t0=tEnd-win;
+  const pts=hist.filter(p=>p.t>=t0-1);
+  let lo=o.min,hi=o.max;
+  if(lo==null){const vs=[];pts.forEach(p=>o.lines.forEach(l=>{const v=l.v(p);if(v!=null&&isFinite(v))vs.push(v)})); if(o.limit)pts.forEach(p=>{const v=o.limit(p);if(v!=null)vs.push(v)});
+    lo=Math.min(...vs);hi=Math.max(...vs); if(!isFinite(lo)){lo=0;hi=1} const pad=Math.max((hi-lo)*.15,o.minSpan||1); lo-=pad;hi+=pad; if(o.floor!=null)lo=Math.max(o.floor,lo);}
+  const x=t=>L+(t-t0)/win*(W-L-R), y=v=>T+(1-(v-lo)/(hi-lo))*(H-T-B);
+  // grid + axis labels
+  g.font='11px ui-sans-serif,system-ui,sans-serif'; g.textBaseline='middle'; g.fillStyle=css('--text-3'); g.strokeStyle=css('--line'); g.lineWidth=1;
+  for(let i=0;i<=2;i++){const v=lo+(hi-lo)*i/2, yy=Math.round(y(v))+.5; g.beginPath();g.moveTo(L,yy);g.lineTo(W-R,yy);g.stroke(); g.textAlign='right'; g.fillText(o.fmt?o.fmt(v):Math.round(v),L-6,yy);}
+  g.textAlign='left'; g.fillText(`−${win}s`,L,H-6); g.textAlign='right'; g.fillText('now',W-R,H-6);
+  g.save(); g.beginPath(); g.rect(L,0,W-L-R,H); g.clip();
+  if(o.area){ // output: area segments coloured by state
+    for(let i=1;i<pts.length;i++){const a=pts[i-1],b=pts[i]; if(b.t-a.t>2)continue; const c=colOf(a.st);
+      g.fillStyle=c+'40'; g.beginPath(); g.moveTo(x(a.t),y(0)); g.lineTo(x(a.t),y(a.lvl)); g.lineTo(x(b.t),y(b.lvl)); g.lineTo(x(b.t),y(0)); g.fill();
+      g.strokeStyle=c; g.lineWidth=2; g.beginPath(); g.moveTo(x(a.t),y(a.lvl)); g.lineTo(x(b.t),y(b.lvl)); g.stroke();}
+  }
+  if(o.limit) line(g,pts,x,y,o.limit,css('--elevated'),1.5,[5,4]);
+  o.lines.forEach(l=>line(g,pts,x,y,l.v,l.c(),l.w||2,l.dash||[]));
+  g.restore();
+  // end label for the main series
+  const lp=pts[pts.length-1], lv=o.lines[o.lines.length-1].v(lp);
+  if(lv!=null){g.fillStyle=css('--text'); g.textAlign='left'; g.font='600 12px ui-sans-serif,system-ui,sans-serif'; g.fillText(o.fmt?o.fmt(lv):Math.round(lv)+(o.unit||''),W-R+6,Math.max(T+6,Math.min(H-B-4,y(lv))));}
+  // hover crosshair
+  if(hoverT!=null&&hoverT>=t0){const p=nearest(hoverT); if(p){const xx=Math.round(x(p.t))+.5; g.strokeStyle=css('--text-3'); g.lineWidth=1; g.setLineDash([]); g.beginPath(); g.moveTo(xx,T); g.lineTo(xx,H-B); g.stroke();
+    o.lines.forEach(l=>{const v=l.v(p); if(v==null)return; g.fillStyle=css('--surface'); g.beginPath(); g.arc(xx,y(v),5,0,7); g.fill(); g.fillStyle=l.c(); g.beginPath(); g.arc(xx,y(v),3.5,0,7); g.fill();});}}
+  cv._x=x;cv._t0=t0;cv._L=L;cv._R=R;
+}
+function line(g,pts,x,y,f,c,w,dash){
+  g.strokeStyle=c; g.lineWidth=w; g.setLineDash(dash); g.lineJoin='round'; g.beginPath(); let on=false, pt=null;
+  for(const p of pts){const v=f(p); if(v==null||(pt&&p.t-pt>2)){on=false;} if(v!=null){on?g.lineTo(x(p.t),y(v)):g.moveTo(x(p.t),y(v)); on=true;} pt=p.t;}
+  g.stroke(); g.setLineDash([]);
+}
+const calOK=p=>p.st!=='IDLE'&&p.st!=='CALIB';
+function drawAll(){
+  chart($('cOut'),{min:0,max:100,area:true,unit:'%',fmt:v=>Math.round(v)+'%',lines:[{v:p=>p.set,c:()=>css('--text-3'),w:1.5,dash:[2,4]},{v:p=>p.lvl,c:()=>colOf(last.st)}]});
+  chart($('cHr'),{minSpan:4,floor:30,limit:p=>calOK(p)?p.hA+p.hT:null,lines:[
+    {v:p=>calOK(p)?p.hO:null,c:()=>css('--text-3'),w:1.5,dash:[6,4]},{v:p=>calOK(p)?p.hA:null,c:()=>css('--text-2'),w:1.5,dash:[1.5,3]},{v:p=>p.hrv?p.hr:null,c:()=>css('--signal')}]});
+  chart($('cGsr'),{minSpan:40,floor:0,limit:p=>calOK(p)?p.gA*(1+p.gT):null,lines:[
+    {v:p=>calOK(p)?p.gO:null,c:()=>css('--text-3'),w:1.5,dash:[6,4]},{v:p=>calOK(p)?p.gA:null,c:()=>css('--text-2'),w:1.5,dash:[1.5,3]},{v:p=>p.gsr,c:()=>css('--signal')}]});
+  chart($('cMot'),{min:0,max:Math.max(.5,...hist.filter(p=>p.t>=last.t-win).map(p=>p.mot))*1.1,fmt:v=>v.toFixed(1),limit:p=>p.mT,lines:[{v:p=>p.mot,c:()=>css('--signal'),w:1.5}]});
+}
+function nearest(t){let b=null,bd=1e9; for(let i=hist.length-1;i>=0;i--){const d=Math.abs(hist[i].t-t); if(d<bd){bd=d;b=hist[i]} if(hist[i].t<t-2)break;} return b;}
+document.querySelectorAll('canvas').forEach(cv=>{
+  cv.addEventListener('pointermove',e=>{ if(!cv._x)return; const r=cv.getBoundingClientRect(), f=(e.clientX-r.left-cv._L)/(r.width-cv._L-cv._R); hoverT=cv._t0+f*win;
+    const p=nearest(hoverT); if(p)$('readout').innerHTML=`<b>${(p.t-last.t).toFixed(1)} s</b> · ${NAME[p.st]} · output <b>${Math.round(p.lvl)}%</b> · HR <b>${p.hrv?Math.round(p.hr):'–'}</b> · GSR <b>${Math.round(p.gsr)}</b> · motion <b>${p.mot.toFixed(2)}</b>`; drawAll();});
+  cv.addEventListener('pointerleave',()=>{hoverT=null; $('readout').textContent='Hover a chart to read exact values.'; drawAll();});
+});
+document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b)); win=+b.dataset.w; drawAll();});
+document.querySelectorAll('aside a').forEach(a=>a.onclick=()=>{document.querySelectorAll('aside a').forEach(x=>x.classList.toggle('on',x===a))});
+addEventListener('resize',()=>last&&drawAll());
+
+/* ---------- link to the board ---------- */
+async function send(c){ if(demo){D.key=c;return;} try{await fetch('/cmd?c='+c,{method:'POST'});}catch(e){} }
+$('bStart').onclick=()=>send('s'); $('bStop').onclick=()=>send('x'); $('bMode').onclick=()=>send('m');
+addEventListener('keydown',e=>{ if(e.target.tagName==='INPUT')return; const k=e.key.toLowerCase(); if('sxm'.includes(k)&&k.length===1)send(k); });
+
+async function poll(){
+  if(demo)return;
+  const t0=performance.now();
+  try{
+    const r=await fetch('/data',{cache:'no-store',signal:AbortSignal.timeout(1500)}); const d=await r.json();
+    fails=0; $('linkdot').className='dot live'; $('link').textContent='Live · board';
+    ingest(d,Math.round(performance.now()-t0));
+  }catch(e){
+    if(++fails>=3&&!last){startDemo();return;}
+    $('linkdot').className='dot'; $('link').textContent='Link lost, retrying…';
+  }
+  setTimeout(poll,250);
+}
+
+$('csv').onclick=()=>{
+  const cols=['t','st','sim','lvl','set','hr','hrv','hO','hA','hD','gsr','gO','gA','gD','mot','mv','ir'];
+  const csv=[cols.join(',')].concat(session.map(r=>cols.map(c=>r[c]).join(','))).join('\n');
+  const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}));
+  a.download=`tens_session_${new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')}${demo?'_DEMO':''}.csv`; a.click();
+};
+
+/* ---------- demo: scripted session that mimics the firmware's controller (labelled on screen) ---------- */
+const D={ms:0,st:'IDLE',lvl:0,set:60,sim:1,key:null,calMs:0,hO:72,hA:72,gO:1000,gA:1000,hiMs:0,loMs:0,stepMs:0,motMs:-1e9,padMs:0,clock:0};
+function startDemo(){
+  demo=true; $('demo').classList.add('on'); $('linkdot').className='dot'; $('link').textContent='Demo data';
+  setInterval(demoTick,250);
+}
+function demoTick(){
+  const dt=250; D.ms+=dt; D.clock+=dt; const s=D.clock/1000;
+  // script (repeats every 100 s after the first calibration)
+  const ph=s<3?-1:(s-3)%100;
+  if(s>=3&&s<3.25&&D.st==='IDLE')D.key='s';
+  const cyc=s<3?0:(s-3)%100;
+  if(Math.abs(cyc-60)<.13||Math.abs(cyc-88)<.13)D.key='s'; // user presses START to restore output
+  const n=()=>Math.random()-.5;
+  let hr=72+n()*2+Math.sin(s/3)*1.2, gsr=1000+n()*12+Math.sin(s/7)*8, mot=.03+Math.random()*.04, pad=true;
+  if(cyc>32&&cyc<50) gsr+=Math.min(1,(cyc-32)/3)*Math.max(0,Math.min(1,(50-cyc)/2))*290;
+  if(cyc>38&&cyc<50) hr+=Math.min(1,(cyc-38)/3)*Math.max(0,Math.min(1,(50-cyc)/3))*14;
+  if(cyc>66&&cyc<70) mot=1.2+Math.random()*1.1;
+  if(cyc>76&&cyc<80) pad=false;
+  const k=D.key; D.key=null;
+  if(k==='m'&&(D.st==='IDLE'||D.st==='STOPPED'))D.sim^=1;
+  if(k==='x'){D.st='STOPPED';D.lvl=0;}
+  if(k==='s'){ if(D.st==='IDLE'){D.st='CALIB';D.calMs=0;} else {D.lvl=D.set; if(D.st==='STOPPED'||D.st==='PAD FAULT')D.st='NORMAL';} }
+  const gD=(gsr-D.gA)/D.gA, hD=hr-D.hA, gDO=(gsr-D.gO)/D.gO, hDO=hr-D.hO;
+  if(D.st==='CALIB'){D.calMs+=dt; D.hO+=(hr-D.hO)*.1; D.gO+=(gsr-D.gO)*.1; D.hA=D.hO; D.gA=D.gO; if(D.calMs>=20000){D.st='NORMAL';D.lvl=D.set;}}
+  else if(D.st!=='IDLE'&&D.st!=='STOPPED'&&D.st!=='PAD FAULT'){
+    if(!pad&&D.lvl>=15){D.padMs+=dt; if(D.padMs>=1500){D.st='PAD FAULT';D.lvl=0;D.padMs=0;}} else D.padMs=0;
+    if(D.st!=='PAD FAULT'){
+      if(mot>.15)D.motMs=D.ms;
+      if(D.ms-D.motMs<1500)D.st='MOTION';
+      else{
+        const high=gD>.15||hD>12, calm=gD<.09&&hD<7.2;
+        if(D.st==='MOTION')D.st='NORMAL';
+        if(D.st==='NORMAL'){D.hiMs=high?D.hiMs+dt:0; if(D.hiMs>=2000){D.st='ELEVATED';D.stepMs=0;D.loMs=0;}
+          if(!high){D.hA+=(hr-D.hA)*.01; D.gA+=(gsr-D.gA)*.01;}}
+        else if(D.st==='ELEVATED'){D.stepMs+=dt; if(D.stepMs>=2000){D.stepMs=0;D.lvl=Math.max(0,D.lvl-10);} D.loMs=calm?D.loMs+dt:0; if(D.loMs>=3000){D.st='NORMAL';D.hiMs=0;}}
+      }
+    }
+  }
+  ingest({ms:D.ms,st:D.st,sim:D.sim,lvl:D.lvl,set:D.set,gsr,hr,hrv:1,mot,gO:D.gO,gA:D.gA,hO:D.hO,hA:D.hA,gD:D.st==='CALIB'?0:gD,hD:D.st==='CALIB'?0:hD,
+    mv:pad?D.lvl/100*2000:4,ir:90000,cal:Math.ceil((20000-D.calMs)/1000),oled:1,mpu:1,ppg:1,gsrHw:0,gT:.15,hT:12,mT:.15,step:10},null);
+}
+
+/* ---------- cloud: same readings via the public MQTT relay (used by the online copy of this page) ---------- */
+const CLOUD_TOPIC='smarttens-g08-zam04kt8', CLOUD_URL='wss://broker.hivemq.com:8884/mqtt';
+let cloud=false, lastMsg=0, boardOnline=false;
+function setCloudLink(){
+  const fresh=Date.now()-lastMsg<4000;
+  $('linkdot').className=fresh?'dot live':'dot';
+  $('link').textContent=fresh?'Live · via cloud':boardOnline?'Waiting for data…':'Board offline';
+  $('demo').classList.toggle('on',!fresh);
+  $('demo').innerHTML=boardOnline?'Connected to the cloud. Waiting for readings from the board…':'<b>Board offline.</b> The ESP32 is not sending data right now. Switch it on with the phone hotspot running and this page goes live by itself.';
+}
+function startCloud(){
+  cloud=true;
+  document.querySelectorAll('.ctl button').forEach(b=>b.style.display='none');
+  document.querySelector('.ctl').insertAdjacentHTML('beforeend','<p class="note" style="grid-column:span 2;margin:0">This online view is <b>&nbsp;view-only</b>. START, STOP and MODE work only on the board: its buttons or its own page at 192.168.4.1.</p>');
+  $('modehint').style.display='none';
+  setInterval(setCloudLink,1000); setCloudLink(); connectCloud();
+}
+function connectCloud(){
+  const te=new TextEncoder(), td=new TextDecoder();
+  const str=x=>{const b=te.encode(x);return [b.length>>8,b.length&255,...b]};
+  const pkt=(t,body)=>{const l=[];let n=body.length;do{let d=n%128;n=Math.floor(n/128);l.push(d|(n?128:0))}while(n);return new Uint8Array([t,...l,...body])};
+  const ws=new WebSocket(CLOUD_URL,['mqtt']); ws.binaryType='arraybuffer';
+  let buf=new Uint8Array(0), ping;
+  ws.onopen=()=>{
+    ws.send(pkt(0x10,[...str('MQTT'),4,2,0,60,...str('web-'+Math.random().toString(36).slice(2,10))]));
+    ws.send(pkt(0x82,[0,1,...str(CLOUD_TOPIC+'/#'),0]));
+    ping=setInterval(()=>ws.send(new Uint8Array([0xC0,0])),30000);
+  };
+  ws.onmessage=e=>{
+    const a=new Uint8Array(e.data), m=new Uint8Array(buf.length+a.length); m.set(buf); m.set(a,buf.length); buf=m;
+    for(;;){ // split the byte stream into MQTT packets
+      let i=1,n=0,mul=1; while(i<buf.length){n+=(buf[i]&127)*mul;mul*=128;if(!(buf[i++]&128))break;}
+      if(buf.length<2||buf.length<i+n||(buf[i-1]&128))return;
+      const type=buf[0]>>4, body=buf.slice(i,i+n); buf=buf.slice(i+n);
+      if(type!==3)continue;
+      const tl=(body[0]<<8)|body[1], topic=td.decode(body.slice(2,2+tl)), msg=td.decode(body.slice(2+tl));
+      if(topic.endsWith('/status')){boardOnline=msg==='online';}
+      else{ try{const d=JSON.parse(msg); boardOnline=true; lastMsg=Date.now(); ingest(d,null); $('hLat').textContent='via cloud';}catch(err){console.error(err);} }
+      setCloudLink();
+    }
+  };
+  ws.onclose=()=>{clearInterval(ping); setTimeout(connectCloud,3000);};
+}
+
+if(location.protocol==='file:'||location.search.includes('demo'))startDemo();
+else if(location.hostname==='192.168.4.1')poll();
+else startCloud();
+</script>
+</body>
+</html>
