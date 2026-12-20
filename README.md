@@ -89,6 +89,13 @@ Recorded on the real board, every reading logged 4 times a second. Full graphs i
 
 ## Using the dashboard
 
+**Install it as an app.** The dashboard is a progressive web app:
+
+- **Android (Chrome):** open https://smart-tens.github.io, tap **⋮ → Install app** (or *Add to Home screen*). It gets its own icon and opens full screen.
+- **iPhone (Safari):** tap **Share → Add to Home Screen**.
+- **Laptop (Chrome / Edge):** click the install icon at the right end of the address bar.
+
+
 - **Live:** https://smart-tens.github.io shows the board's readings whenever it is powered on with its phone hotspot available. Otherwise it says *Board offline*.
 - **Demo:** https://smart-tens.github.io/?demo plays a scripted session, clearly marked *Demo data*, for when the board is off. It is not measured data.
 - **On the device's own Wi-Fi:** join `SmartTENS-G08` and open `192.168.4.1` for the same dashboard with START / STOP / MODE controls. Works without internet.

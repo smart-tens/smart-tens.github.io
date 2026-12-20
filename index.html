@@ -175,6 +175,13 @@ aside .ap b{color:var(--accent);display:block;font-size:13px}
 .demo{border-radius:14px}
 details summary{color:var(--accent)}
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#120d10">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Smart TENS">
 </head>
 <body style="--st:var(--idle)">
 <div class="app">
@@ -585,5 +592,6 @@ if(location.protocol==='file:'||location.search.includes('demo'))startDemo();
 else if(location.hostname==='192.168.4.1')poll();
 else startCloud();
 </script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');</script>
 </body>
 </html>
