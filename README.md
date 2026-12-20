@@ -8,5 +8,5 @@ stimulation when signs of discomfort appear. Its readings travel through a phone
 
 Bench prototype on an electrical dummy load (LED). Not a medical device and not connected to a person.
 
-- Live: https://gokulsooraj53-star.github.io/smart-tens/
-- Demo with scripted data: https://gokulsooraj53-star.github.io/smart-tens/?demo
+- Live: https://smart-tens.github.io/
+- Demo with scripted data: https://smart-tens.github.io/?demo
